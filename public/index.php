@@ -1,0 +1,50 @@
+<?php declare(strict_types=1);
+
+use App\Application\Common\Handlers\ProductionErrorHandler;
+use App\Application\Common\Handlers\ShutdownHandler;
+use App\Application\Common\Handlers\WhoopsErrorHandler;
+use Psr\Log\LoggerInterface;
+use Slim\Factory\ServerRequestCreatorFactory;
+use Slim\ResponseEmitter;
+
+require __DIR__ . '/../src/bootstrap.php';
+
+$settings = $app->getContainer()->get('settings');
+
+if ($_SERVER['APP_ENV'] !== 'production') {
+    $whoops = new WhoopsErrorHandler($settings['whoopsEditor']);
+} else {
+    $error_handler = new ProductionErrorHandler(
+        $app->getResponseFactory(),
+        $app->getCallableResolver(),
+        $app->getContainer()->get(LoggerInterface::class),
+    );
+}
+
+// Create Request object from globals
+$server_request_creator = ServerRequestCreatorFactory::create();
+$request = $server_request_creator->createServerRequestFromGlobals();
+
+// Register middleware
+$middleware = require __DIR__ . '/../config/middleware.php';
+$middleware($app);
+
+// Register routes
+$routes = require __DIR__ . '/../config/routes.php';
+$routes($app);
+
+// Add Routing Middleware
+$app->addRoutingMiddleware();
+
+if (isset($error_handler)) {
+    // Create Shutdown Handler
+    $shutdown_handler = new ShutdownHandler($request, $error_handler->getErrorHandler());
+    register_shutdown_function($shutdown_handler);
+
+    $app->add($error_handler->getMiddleware());
+}
+
+// Run App & Emit Response
+$response = $app->handle($request);
+$response_emitter = new ResponseEmitter();
+$response_emitter->emit($response);

@@ -1,0 +1,26 @@
+version: '3.7'
+
+volumes:
+  logs:
+    driver: local
+  mysql-data:
+
+services:
+  slim:
+    build: .
+    command: php -S 0.0.0.0:8080 -t public
+    environment:
+      docker: "true"
+    ports:
+      - "8080:8080"
+    volumes:
+      - .:/var/www
+      - logs:/var/www/logs
+  mysql:
+    image: mysql:latest
+    container_name: mysql-container
+    environment:
+      MYSQL_ROOT_PASSWORD: super_secret_password
+      MYSQL_DATABASE: apisample_database
+      ports: "3306:3306"
+      volumes: mysql-data:/var/lib/mysql
